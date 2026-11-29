@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AETHER 2048</title>
+    <!-- Load Tailwind CSS for layout and utility styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter & Outfit fonts for clean, modern typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Custom styling for glassmorphism, animations, and tile aesthetics */
+        :root {
+            --bg-dark: #070b14;
+            --board-bg: rgba(15, 23, 42, 0.75);
+            --cell-bg: rgba(30, 41, 59, 0.45);
+            --accent-gold: #f59e0b;
+            --accent-cyan: #06b6d4;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* Prevents pull-to-refresh and scrolling on mobile */
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(6, 182, 212, 0.12) 0%, transparent 45%),
+                radial-gradient(circle at 85% 85%, rgba(245, 158, 11, 0.10) 0%, transparent 45%);
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+
+        .font-display {
+            font-family: 'Outfit', sans-serif;
+        }
+
+        /* Glassmorphism panel effect */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Game Board Container */
+        #board-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            touch-action: none; /* Critical for smooth mobile swipe gestures */
+            border-radius: 1.25rem;
+            padding: 12px;
+            background: var(--board-bg);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5), 0 15px 35px rgba(0, 0, 0, 0.5);
+        }
+
+        .grid-background {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 10px;
+            width: 100%;
+            height: 100%;
+        }
+
+        .grid-cell {
+            background: var(--cell-bg);
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        /* Dynamic Tile Layer */
+        #tile-layer {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            bottom: 12px;
+            pointer-events: none;
+        }
+
+        /* Individual Tile Styling & Smooth Slide Transition */
+        .tile {
+            position: absolute;
+            border-radius: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 800;
+            transition: transform 135ms cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+        }
+
+        /* Inner tile wrapper for spawn and merge scale animations */
+        .tile-inner {
+            width: 100%;
+            height: 100%;
+            border-radius: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tile-new .tile-inner {
+            animation: tileSpawn 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        .tile-merged .tile-inner {
+            animation: tilePop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Smash mode interactive highlight */
+        body.smash-active #tile-layer {
+            pointer-events: auto;
+        }
+
+        body.smash-active .tile {
+            cursor: pointer;
+            animation: pulseTarget 1.1s infinite ease-in-out;
+        }
+
+        @keyframes tileSpawn {
+            0% { transform: scale(0.2); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes tilePop {
+            0% { transform: scale(1); }
+            45% { transform: scale(1.18); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes pulseTarget {
+            0%, 100% { filter: brightness(1); box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.7); }
+            50% { filter: brightness(1.25); box-shadow: 0 0 18px 4px rgba(244, 63, 94, 0.95); }
+        }
+
+        /* High-contrast, luxurious color palette for numbers */
+        .tile-2 {
+            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+        }
+        .tile-4 {
+            background: linear-gradient(135deg, #164e63 0%, #0e7490 100%);
+            color: #ecfeff;
+            border: 1px solid rgba(34, 211, 238, 0.35);
+        }
+        .tile-8 {
+            background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+            color: #ffffff;
+            border: 1px solid rgba(56, 189, 248, 0.5);
+        }
+        .tile-16 {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            color: #ffffff;
+            border: 1px solid rgba(96, 165, 250, 0.5);
+        }
+        .tile-32 {
+            background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+            color: #ffffff;
+            border: 1px solid rgba(129, 140, 248, 0.5);
+        }
+        .tile-64 {
+            background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+            color: #ffffff;
+            border: 1px solid rgba(167, 139, 250, 0.55);
+        }
+        .tile-128 {
+            background: linear-gradient(135deg, #c026d3 0%, #a21caf 100%);
+            color: #ffffff;
+            box-shadow: 0 0 20px rgba(192, 38, 211, 0.35);
+        }
+        .tile-256 {
+            background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+            color: #ffffff;
+            box-shadow: 0 0 22px rgba(225, 29, 72, 0.4);
+        }
+        .tile-512 {
+            background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
+            color: #ffffff;
+            box-shadow: 0 0 24px rgba(234, 88, 12, 0.45);
+        }
+        .tile-1024 {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            color: #ffffff;
+            box-shadow: 0 0 28px rgba(245, 158, 11, 0.55);
+        }
+        .tile-2048 {
+            background: linear-gradient(135deg, #fbbf24 0%, #d97706 50%, #92400e 100%);
+            color: #ffffff;
+            border: 1px solid #fef08a;
+            box-shadow: 0 0 35px rgba(251, 191, 36, 0.75);
+        }
+        .tile-super {
+            background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 50%, #f59e0b 100%);
+            color: #ffffff;
+            border: 1px solid #ffffff;
+            box-shadow: 0 0 40px rgba(6, 182, 212, 0.85);
+        }
+
+        /* Floating score addition popup */
+        .score-float {
+            position: absolute;
+            right: 12px;
+            top: 0;
+            color: #38bdf8;
+            font-weight: 700;
+            font-size: 0.85rem;
+            pointer-events: none;
+            animation: floatUp 650ms ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-22px); }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-screen px-3 py-2 sm:py-4">
+
+    <!-- Main Centered Game Container -->
+    <div class="w-full max-w-[420px] flex flex-col justify-between flex-1 my-auto max-h-[820px]">
+        
+        <!-- 1. TOP BAR: Branding, Scores & Controls -->
+        <header class="w-full flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+                <!-- Game Title with Gold & Cyan Accent -->
+                <div>
+                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-1.5">
+                        <span class="bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-500 bg-clip-text text-transparent">AETHER</span>
+                        <span class="text-cyan-400">2048</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 tracking-wider uppercase font-medium">Strategic Number Merge</p>
+                </div>
+
+                <!-- Score Boxes -->
+                <div class="flex items-center gap-2">
+                    <div class="glass-panel rounded-xl px-3 py-1.5 min-w-[78px] text-center relative">
+                        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Score</div>
+                        <div id="score-display" class="font-display text-base sm:text-lg font-bold text-white leading-tight">0</div>
+                        <div id="score-add-container"></div>
+                    </div>
+                    <div class="glass-panel rounded-xl px-3 py-1.5 min-w-[78px] text-center border-amber-500/20">
+                        <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-400/90">Best</div>
+                        <div id="best-display" class="font-display text-base sm:text-lg font-bold text-amber-300 leading-tight">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Controls Row -->
+            <div class="flex items-center justify-between gap-2">
+                <div id="status-banner" class="text-xs text-slate-300 font-medium truncate">
+                    Swipe or use arrows to merge tiles
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- Sound Toggle Button -->
+                    <button id="btn-sound" aria-label="Toggle Sound" class="glass-panel hover:bg-slate-800/80 active:scale-95 transition p-2 rounded-xl text-cyan-400 flex items-center justify-center">
+                        <!-- Speaker On SVG -->
+                        <svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                        </svg>
+                        <!-- Speaker Muted SVG -->
+                        <svg id="icon-sound-off" class="w-4 h-4 hidden text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                        </svg>
+                    </button>
+
+                    <!-- New Game Button -->
+                    <button id="btn-new-game" class="glass-panel hover:bg-slate-800/80 active:scale-95 transition px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-200 flex items-center gap-1.5 border border-white/10">
+                        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        New Game
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. MAIN 4x4 GAME BOARD -->
+        <main class="w-full my-2 flex items-center justify-center">
+            <div id="board-container">
+                <!-- Static 16 background slots -->
+                <div class="grid-background">
+                    <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+                    <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+                    <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+                    <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+                </div>
+                <!-- Dynamic Animated Tiles Layer -->
+                <div id="tile-layer"></div>
+            </div>
+        </main>
+
+        <!-- 3. MONETIZATION POWER-UPS BAR (Rewarded Video Ad Triggers) -->
+        <section class="w-full">
+            <div class="grid grid-cols-3 gap-2.5">
+                <!-- Power-Up 1: Undo -->
+                <button id="btn-undo" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition rounded-2xl p-2.5 flex flex-col items-center justify-center relative group border border-white/10">
+                    <span class="absolute -top-2 right-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow">
+                        AD
+                    </span>
+                    <div class="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center mb-1 group-hover:scale-110 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/>
+                        </svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-200">Undo</span>
+                    <span class="text-[10px] text-slate-400">Revert Move</span>
+                </button>
+
+                <!-- Power-Up 2: Smash -->
+                <button id="btn-smash" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition rounded-2xl p-2.5 flex flex-col items-center justify-center relative group border border-white/10">
+                    <span class="absolute -top-2 right-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow">
+                        AD
+                    </span>
+                    <div class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center mb-1 group-hover:scale-110 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-200">Smash</span>
+                    <span class="text-[10px] text-slate-400">Destroy 1 Tile</span>
+                </button>
+
+                <!-- Power-Up 3: Shuffle -->
+                <button id="btn-shuffle" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition rounded-2xl p-2.5 flex flex-col items-center justify-center relative group border border-white/10">
+                    <span class="absolute -top-2 right-2 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow">
+                        AD
+                    </span>
+                    <div class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-1 group-hover:scale-110 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-200">Shuffle</span>
+                    <span class="text-[10px] text-slate-400">Sort Board</span>
+                </button>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- 5. BOTTOM ADMOB BANNER SPACE (320x50 Capacitor/Cordova Ready Container) -->
+    <footer class="w-full flex justify-center pt-2">
+        <div id="admob-banner-container" class="w-[320px] h-[50px] rounded-xl bg-slate-900/90 border border-dashed border-slate-700/80 flex items-center justify-between px-3 text-slate-500">
+            <div class="flex items-center gap-2">
+                <span class="text-[9px] font-bold uppercase tracking-wider bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded">Ad</span>
+                <span class="text-[11px] font-medium text-slate-400">AdMob Banner Space (320×50)</span>
+            </div>
+            <span class="text-[10px] text-cyan-500/70 font-semibold">READY</span>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODALS: Game Over, 2048 Victory, AdMob Simulation & Toast Notification -->
+    <!-- ===================================================================== -->
+
+    <!-- Toast Message Box (Replaces alert() cleanly) -->
+    <div id="toast-box" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="toast-text" class="glass-panel px-4 py-2 rounded-full text-xs font-semibold text-cyan-300 border border-cyan-500/30 shadow-lg">
+            Notification
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="modal-gameover" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-[360px] rounded-3xl p-6 text-center border border-white/15 shadow-2xl">
+            <div class="w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto mb-3 border border-rose-500/30">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                </svg>
+            </div>
+            <h2 class="font-display text-2xl font-extrabold text-white mb-1">No Moves Left</h2>
+            <p class="text-xs text-slate-400 mb-5">Your board is locked. Continue your run or start fresh.</p>
+            
+            <div class="bg-slate-900/70 rounded-2xl p-3 mb-5 flex justify-around border border-white/5">
+                <div>
+                    <div class="text-[10px] uppercase text-slate-400 font-semibold">Final Score</div>
+                    <div id="go-score" class="font-display text-xl font-bold text-white">0</div>
+                </div>
+                <div class="w-px bg-slate-800"></div>
+                <div>
+                    <div class="text-[10px] uppercase text-amber-400 font-semibold">Best Score</div>
+                    <div id="go-best" class="font-display text-xl font-bold text-amber-300">0</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <!-- High-converting Rewarded Ad Button -->
+                <button id="btn-second-chance" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-98 transition text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z"/>
+                    </svg>
+                    Second Chance (Watch Ad)
+                </button>
+
+                <!-- Standard Restart Button (Triggers Interstitial every 2 games) -->
+                <button id="btn-play-again" class="w-full py-3 px-4 rounded-2xl bg-slate-800/90 hover:bg-slate-700/90 active:scale-98 transition text-slate-200 font-semibold text-sm border border-white/10">
+                    Play Again
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2048 Victory Modal -->
+    <div id="modal-victory" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md hidden items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-[360px] rounded-3xl p-6 text-center border border-amber-400/30 shadow-2xl">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-amber-500/30">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
+                </svg>
+            </div>
+            <h2 class="font-display text-2xl font-extrabold text-amber-300 mb-1">2048 ACHIEVED!</h2>
+            <p class="text-xs text-slate-300 mb-6">Masterful strategy! You can keep playing to reach 4096 and beyond.</p>
+            
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-keep-playing" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm shadow-lg shadow-cyan-500/25">
+                    Continue Endless Mode
+                </button>
+                <button id="btn-victory-new" class="w-full py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-white/10">
+                    Start New Game
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Simulated AdMob Video / Interstitial Modal -->
+    <div id="modal-ad" class="fixed inset-0 z-50 bg-black/95 backdrop-blur-lg hidden items-center justify-center p-4">
+        <div class="w-full max-w-[360px] rounded-3xl bg-slate-900 border border-slate-700 p-6 text-center relative overflow-hidden">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-6">
+                <span id="ad-type-label" class="uppercase tracking-widest font-bold text-amber-400">Rewarded Ad Simulation</span>
+                <span id="ad-timer-badge" class="bg-slate-800 px-2.5 py-1 rounded-full font-mono text-white">3s</span>
+            </div>
+
+            <!-- Ad Visual Placeholder -->
+            <div class="my-6 py-8 px-4 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-950 border border-white/10 flex flex-col items-center justify-center">
+                <div class="w-12 h-12 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin mb-4"></div>
+                <p id="ad-headline" class="font-display text-lg font-bold text-white mb-1">Loading Sponsor Video...</p>
+                <p class="text-xs text-slate-400">Replace this hook with Google AdMob SDK in Capacitor/Cordova</p>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="ad-progress-bar" class="h-full bg-gradient-to-r from-cyan-400 to-amber-400 w-0 transition-all duration-1000 ease-linear"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT: Game Engine, Procedural Audio, Animations & AdMob Hooks   -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * ====================================================================
+         * 1. PROCEDURAL WEB AUDIO ENGINE (Zero external audio files required)
+         * ====================================================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = localStorage.getItem('aether2048_muted') === 'true';
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) this.ctx = new AudioContext();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                localStorage.setItem('aether2048_muted', this.muted);
+                return this.muted;
+            }
+
+            playSlide() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(160, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(90, this.ctx.currentTime + 0.06);
+
+                gain.gain.setValueAtTime(0.06, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.06);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.065);
+            }
+
+            playMerge(value) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                // Pitch scales subtly with merged tile value for satisfying feedback
+                const baseFreq = Math.min(260 + Math.log2(value) * 35, 880);
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(baseFreq, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.35, this.ctx.currentTime + 0.12);
+
+                gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.14);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.15);
+            }
+
+            playPowerup() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const notes = [440, 554.37, 659.25];
+                notes.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + i * 0.06);
+                    gain.gain.setValueAtTime(0.1, this.ctx.currentTime + i * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.06 + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(this.ctx.currentTime + i * 0.06);
+                    osc.stop(this.ctx.currentTime + i * 0.06 + 0.19);
+                });
+            }
+        }
+
+        /**
+         * ====================================================================
+         * 2. ADMOB MONETIZATION HOOKS (Ready for Capacitor / Cordova SDK)
+         * ====================================================================
+         */
+        const AdMobManager = {
+            gamesPlayedSinceInterstitial: 0,
+
+            /**
+             * Call this function whenever a user clicks a Rewarded Power-Up button.
+             * @param {string} rewardType - 'undo' | 'smash' | 'shuffle' | 'second_chance'
+             * @param {function} onRewardGranted - Callback executed after ad finishes
+             */
+            showRewardedAd(rewardType, onRewardGranted) {
+                /* ------------------------------------------------------------
+                 * PRODUCTION ADMOB INTEGRATION EXAMPLE (Capacitor Community AdMob):
+                 * ------------------------------------------------------------
+                 * if (window.Capacitor && window.Capacitor.Plugins.AdMob) {
+                 *     await AdMob.prepareRewardVideoAd({ adId: 'ca-app-pub-XXXX/YYYY' });
+                 *     const rewardItem = await AdMob.showRewardVideoAd();
+                 *     if (rewardItem) onRewardGranted();
+                 *     return;
+                 * }
+                 * ------------------------------------------------------------ */
+
+                // Clean Web/Testing Simulation Modal (3-second countdown)
+                const modal = document.getElementById('modal-ad');
+                const label = document.getElementById('ad-type-label');
+                const headline = document.getElementById('ad-headline');
+                const timerBadge = document.getElementById('ad-timer-badge');
+                const progressBar = document.getElementById('ad-progress-bar');
+
+                const titles = {
+                    undo: 'Unlocking Undo Move...',
+                    smash: 'Charging Tile Smasher...',
+                    shuffle: 'Activating Strategic Shuffle...',
+                    second_chance: 'Clearing Low Tiles for Second Chance...'
+                };
+
+                label.textContent = 'Rewarded Video Ad';
+                headline.textContent = titles[rewardType] || 'Watching Rewarded Ad...';
+                let secondsLeft = 3;
+                timerBadge.textContent = `${secondsLeft}s`;
+                progressBar.style.width = '0%';
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                setTimeout(() => { progressBar.style.width = '100%'; }, 50);
+
+                const interval = setInterval(() => {
+                    secondsLeft--;
+                    if (secondsLeft > 0) {
+                        timerBadge.textContent = `${secondsLeft}s`;
+                    } else {
+                        clearInterval(interval);
+                        modal.classList.add('hidden');
+                        modal.classList.remove('flex');
+                        if (typeof onRewardGranted === 'function') {
+                            onRewardGranted();
+                        }
+                    }
+                }, 1000);
+            },
+
+            /**
+             * Call this between game sessions (e.g., every 2 games) to show Interstitial Ad.
+             * @param {function} onAdClosed - Callback executed after interstitial closes
+             */
+            showInterstitialAd(onAdClosed) {
+                this.gamesPlayedSinceInterstitial++;
+                if (this.gamesPlayedSinceInterstitial < 2) {
+                    if (onAdClosed) onAdClosed();
+                    return;
+                }
+                this.gamesPlayedSinceInterstitial = 0;
+
+                /* ------------------------------------------------------------
+                 * PRODUCTION ADMOB INTERSTITIAL EXAMPLE:
+                 * ------------------------------------------------------------
+                 * if (window.Capacitor && window.Capacitor.Plugins.AdMob) {
+                 *     await AdMob.prepareInterstitial({ adId: 'ca-app-pub-XXXX/ZZZZ' });
+                 *     await AdMob.showInterstitial();
+                 *     onAdClosed();
+                 *     return;
+                 * }
+                 * ------------------------------------------------------------ */
+
+                const modal = document.getElementById('modal-ad');
+                const label = document.getElementById('ad-type-label');
+                const headline = document.getElementById('ad-headline');
+                const timerBadge = document.getElementById('ad-timer-badge');
+                const progressBar = document.getElementById('ad-progress-bar');
+
+                label.textContent = 'Interstitial Sponsor Ad';
+                headline.textContent = 'Preparing Next Match...';
+                let secondsLeft = 2;
+                timerBadge.textContent = `${secondsLeft}s`;
+                progressBar.style.width = '0%';
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                setTimeout(() => { progressBar.style.width = '100%'; }, 50);
+
+                const interval = setInterval(() => {
+                    secondsLeft--;
+                    if (secondsLeft > 0) {
+                        timerBadge.textContent = `${secondsLeft}s`;
+                    } else {
+                        clearInterval(interval);
+                        modal.classList.add('hidden');
+                        modal.classList.remove('flex');
+                        if (onAdClosed) onAdClosed();
+                    }
+                }, 1000);
+            }
+        };
+
+        /**
+         * ====================================================================
+         * 3. CORE AETHER 2048 GAME ENGINE
+         * ====================================================================
+         */
+        class Aether2048 {
+            constructor() {
+                this.size = 4;
+                this.grid = [];
+                this.score = 0;
+                this.bestScore = parseInt(localStorage.getItem('aether2048_best') || '0', 10);
+                this.previousState = null; // Stores snapshot for 'Undo' power-up
+                this.hasWon2048 = false;
+                this.isMoving = false;
+                this.smashMode = false;
+                this.tileIdCounter = 1;
+
+                this.sound = new SoundEngine();
+                this.tileLayer = document.getElementById('tile-layer');
+                this.boardContainer = document.getElementById('board-container');
+
+                this.initUI();
+                this.startNewGame();
+            }
+
+            initUI() {
+                // Update Best Score UI
+                document.getElementById('best-display').textContent = this.bestScore.toLocaleString();
+
+                // Sound toggle initial icon state
+                this.updateSoundIcons();
+
+                // Top controls
+                document.getElementById('btn-sound').addEventListener('click', () => {
+                    this.sound.toggleMute();
+                    this.updateSoundIcons();
+                });
+
+                document.getElementById('btn-new-game').addEventListener('click', () => {
+                    AdMobManager.showInterstitialAd(() => this.startNewGame());
+                });
+
+                // Monetization Power-Up Buttons
+                document.getElementById('btn-undo').addEventListener('click', () => this.handleUndoRequest());
+                document.getElementById('btn-smash').addEventListener('click', () => this.handleSmashRequest());
+                document.getElementById('btn-shuffle').addEventListener('click', () => this.handleShuffleRequest());
+
+                // Game Over Modal Buttons
+                document.getElementById('btn-second-chance').addEventListener('click', () => {
+                    AdMobManager.showRewardedAd('second_chance', () => this.executeSecondChance());
+                });
+
+                document.getElementById('btn-play-again').addEventListener('click', () => {
+                    this.hideModals();
+                    AdMobManager.showInterstitialAd(() => this.startNewGame());
+                });
+
+                // Victory Modal Buttons
+                document.getElementById('btn-keep-playing').addEventListener('click', () => {
+                    this.hideModals();
+                });
+
+                document.getElementById('btn-victory-new').addEventListener('click', () => {
+                    this.hideModals();
+                    AdMobManager.showInterstitialAd(() => this.startNewGame());
+                });
+
+                // Keyboard Controls
+                window.addEventListener('keydown', (e) => {
+                    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) {
+                        e.preventDefault();
+                        const map = {
+                            ArrowUp: 'up', w: 'up',
+                            ArrowDown: 'down', s: 'down',
+                            ArrowLeft: 'left', a: 'left',
+                            ArrowRight: 'right', d: 'right'
+                        };
+                        this.move(map[e.key]);
+                    }
+                });
+
+                // Touch Swipe Controls (Mobile Ready)
+                let touchStartX = 0;
+                let touchStartY = 0;
+                this.boardContainer.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 1) return;
+                    touchStartX = e.touches[0].clientX;
+                    touchStartY = e.touches[0].clientY;
+                }, { passive: true });
+
+                this.boardContainer.addEventListener('touchend', (e) => {
+                    if (!touchStartX || !touchStartY) return;
+                    const dx = e.changedTouches[0].clientX - touchStartX;
+                    const dy = e.changedTouches[0].clientY - touchStartY;
+                    const minSwipe = 28;
+
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) > minSwipe) {
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            this.move(dx > 0 ? 'right' : 'left');
+                        } else {
+                            this.move(dy > 0 ? 'down' : 'up');
+                        }
+                    }
+                    touchStartX = 0;
+                    touchStartY = 0;
+                }, { passive: true });
+
+                // Responsive Resize Listener
+                window.addEventListener('resize', () => this.renderBoard(false));
+            }
+
+            updateSoundIcons() {
+                const onIcon = document.getElementById('icon-sound-on');
+                const offIcon = document.getElementById('icon-sound-off');
+                if (this.sound.muted) {
+                    onIcon.classList.add('hidden');
+                    offIcon.classList.remove('hidden');
+                } else {
+                    onIcon.classList.remove('hidden');
+                    offIcon.classList.add('hidden');
+                }
+            }
+
+            showToast(msg) {
+                const toast = document.getElementById('toast-box');
+                document.getElementById('toast-text').textContent = msg;
+                toast.classList.remove('opacity-0');
+                clearTimeout(this.toastTimeout);
+                this.toastTimeout = setTimeout(() => {
+                    toast.classList.add('opacity-0');
+                }, 2200);
+            }
+
+            hideModals() {
+                document.getElementById('modal-gameover').classList.add('hidden');
+                document.getElementById('modal-gameover').classList.remove('flex');
+                document.getElementById('modal-victory').classList.add('hidden');
+                document.getElementById('modal-victory').classList.remove('flex');
+            }
+
+            startNewGame() {
+                this.grid = Array.from({ length: this.size }, () => Array(this.size).fill(null));
+                this.score = 0;
+                this.previousState = null;
+                this.hasWon2048 = false;
+                this.setSmashMode(false);
+                this.updateScore(0);
+
+                this.spawnRandomTile();
+                this.spawnRandomTile();
+                this.renderBoard(true);
+            }
+
+            saveStateForUndo() {
+                this.previousState = {
+                    grid: this.grid.map(row => row.map(cell => cell ? { ...cell } : null)),
+                    score: this.score
+                };
+            }
+
+            spawnRandomTile() {
+                const emptyCells = [];
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (!this.grid[r][c]) emptyCells.push({ r, c });
+                    }
+                }
+                if (emptyCells.length === 0) return false;
+
+                const { r, c } = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                const value = Math.random() < 0.88 ? 2 : 4;
+                this.grid[r][c] = {
+                    id: this.tileIdCounter++,
+                    value,
+                    r,
+                    c,
+                    isNew: true,
+                    isMerged: false
+                };
+                return true;
+            }
+
+            updateScore(pointsAdded) {
+                this.score += pointsAdded;
+                document.getElementById('score-display').textContent = this.score.toLocaleString();
+
+                if (pointsAdded > 0) {
+                    const container = document.getElementById('score-add-container');
+                    const floater = document.createElement('div');
+                    floater.className = 'score-float';
+                    floater.textContent = `+${pointsAdded}`;
+                    container.appendChild(floater);
+                    setTimeout(() => floater.remove(), 650);
+                }
+
+                if (this.score > this.bestScore) {
+                    this.bestScore = this.score;
+                    localStorage.setItem('aether2048_best', this.bestScore);
+                    document.getElementById('best-display').textContent = this.bestScore.toLocaleString();
+                }
+            }
+
+            /**
+             * Core Directional Slide & Merge Logic
+             */
+            move(direction) {
+                if (this.isMoving || !direction) return;
+                if (this.smashMode) {
+                    this.showToast('Tap any tile to smash it first!');
+                    return;
+                }
+
+                const vectors = {
+                    up: { r: -1, c: 0 },
+                    down: { r: 1, c: 0 },
+                    left: { r: 0, c: -1 },
+                    right: { r: 0, c: 1 }
+                };
+                const vec = vectors[direction];
+                if (!vec) return;
+
+                // Save snapshot before attempting move
+                const backupGrid = this.grid.map(row => row.map(cell => cell ? { ...cell } : null));
+                const backupScore = this.score;
+
+                // Reset animation flags
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (this.grid[r][c]) {
+                            this.grid[r][c].isNew = false;
+                            this.grid[r][c].isMerged = false;
+                            this.grid[r][c].mergedFrom = null;
+                        }
+                    }
+                }
+
+                // Traversal order ensures tiles closest to target edge move first
+                const rows = [0, 1, 2, 3];
+                const cols = [0, 1, 2, 3];
+                if (vec.r === 1) rows.reverse();
+                if (vec.c === 1) cols.reverse();
+
+                let moved = false;
+                let pointsEarned = 0;
+                let highestMerged = 0;
+
+                for (const r of rows) {
+                    for (const c of cols) {
+                        const tile = this.grid[r][c];
+                        if (!tile) continue;
+
+                        let currR = r;
+                        let currC = c;
+                        let nextR = currR + vec.r;
+                        let nextC = currC + vec.c;
+
+                        while (this.inBounds(nextR, nextC) && !this.grid[nextR][nextC]) {
+                            currR = nextR;
+                            currC = nextC;
+                            nextR += vec.r;
+                            nextC += vec.c;
+                        }
+
+                        const targetTile = this.inBounds(nextR, nextC) ? this.grid[nextR][nextC] : null;
+
+                        if (targetTile && targetTile.value === tile.value && !targetTile.isMerged) {
+                            // Merge tiles
+                            const newValue = tile.value * 2;
+                            const mergedTile = {
+                                id: this.tileIdCounter++,
+                                value: newValue,
+                                r: nextR,
+                                c: nextC,
+                                isNew: false,
+                                isMerged: true,
+                                mergedFrom: [tile, targetTile]
+                            };
+
+                            this.grid[r][c] = null;
+                            this.grid[nextR][nextC] = mergedTile;
+                            pointsEarned += newValue;
+                            highestMerged = Math.max(highestMerged, newValue);
+                            moved = true;
+
+                            if (newValue === 2048 && !this.hasWon2048) {
+                                this.hasWon2048 = true;
+                                setTimeout(() => {
+                                    const modal = document.getElementById('modal-victory');
+                                    modal.classList.remove('hidden');
+                                    modal.classList.add('flex');
+                                }, 320);
+                            }
+                        } else if (currR !== r || currC !== c) {
+                            // Slide to empty spot
+                            this.grid[r][c] = null;
+                            tile.r = currR;
+                            tile.c = currC;
+                            this.grid[currR][currC] = tile;
+                            moved = true;
+                        }
+                    }
+                }
+
+                if (!moved) return;
+
+                // Commit undo snapshot
+                this.previousState = { grid: backupGrid, score: backupScore };
+                this.isMoving = true;
+
+                if (highestMerged > 0) {
+                    this.sound.playMerge(highestMerged);
+                } else {
+                    this.sound.playSlide();
+                }
+
+                this.updateScore(pointsEarned);
+                this.spawnRandomTile();
+                this.renderBoard(true);
+
+                setTimeout(() => {
+                    this.isMoving = false;
+                    if (!this.canMove()) {
+                        this.triggerGameOver();
+                    }
+                }, 145);
+            }
+
+            inBounds(r, c) {
+                return r >= 0 && r < this.size && c >= 0 && c < this.size;
+            }
+
+            canMove() {
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        const tile = this.grid[r][c];
+                        if (!tile) return true;
+                        if (r < this.size - 1 && this.grid[r + 1][c]?.value === tile.value) return true;
+                        if (c < this.size - 1 && this.grid[r][c + 1]?.value === tile.value) return true;
+                    }
+                }
+                return false;
+            }
+
+            triggerGameOver() {
+                document.getElementById('go-score').textContent = this.score.toLocaleString();
+                document.getElementById('go-best').textContent = this.bestScore.toLocaleString();
+                const modal = document.getElementById('modal-gameover');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            /**
+             * ================================================================
+             * 4. MONETIZATION POWER-UP HANDLERS
+             * ================================================================
+             */
+            handleUndoRequest() {
+                if (!this.previousState) {
+                    this.showToast('No previous move to undo!');
+                    return;
+                }
+                AdMobManager.showRewardedAd('undo', () => {
+                    this.grid = this.previousState.grid;
+                    this.score = this.previousState.score;
+                    this.previousState = null;
+                    document.getElementById('score-display').textContent = this.score.toLocaleString();
+                    this.sound.playPowerup();
+                    this.renderBoard(false);
+                    this.showToast('Last move reverted!');
+                });
+            }
+
+            handleSmashRequest() {
+                // Ensure there is at least 1 tile on board
+                const tileCount = this.grid.flat().filter(Boolean).length;
+                if (tileCount <= 1) {
+                    this.showToast('Not enough tiles to smash!');
+                    return;
+                }
+                AdMobManager.showRewardedAd('smash', () => {
+                    this.setSmashMode(true);
+                    this.sound.playPowerup();
+                    this.showToast('Tap any glowing tile to destroy it!');
+                });
+            }
+
+            setSmashMode(active) {
+                this.smashMode = active;
+                const banner = document.getElementById('status-banner');
+                if (active) {
+                    document.body.classList.add('smash-active');
+                    banner.innerHTML = '<span class="text-rose-400 font-bold">SMASH MODE: Tap a tile to vaporize!</span>';
+                } else {
+                    document.body.classList.remove('smash-active');
+                    banner.textContent = 'Swipe or use arrows to merge tiles';
+                }
+            }
+
+            smashTileAt(r, c) {
+                if (!this.smashMode || !this.grid[r][c]) return;
+                this.saveStateForUndo();
+                this.grid[r][c] = null;
+                this.setSmashMode(false);
+                this.sound.playMerge(128);
+                this.renderBoard(false);
+                this.showToast('Tile vaporized!');
+            }
+
+            handleShuffleRequest() {
+                const tiles = this.grid.flat().filter(Boolean);
+                if (tiles.length < 2) {
+                    this.showToast('Not enough tiles to shuffle!');
+                    return;
+                }
+                AdMobManager.showRewardedAd('shuffle', () => {
+                    this.saveStateForUndo();
+                    // Strategic sort: arranges tiles in descending snake pattern for easy combos
+                    tiles.sort((a, b) => b.value - a.value);
+                    const newGrid = Array.from({ length: this.size }, () => Array(this.size).fill(null));
+                    let idx = 0;
+                    for (let r = 0; r < this.size; r++) {
+                        const cols = r % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+                        for (const c of cols) {
+                            if (idx < tiles.length) {
+                                const t = tiles[idx++];
+                                t.r = r;
+                                t.c = c;
+                                t.isNew = true;
+                                t.isMerged = false;
+                                newGrid[r][c] = t;
+                            }
+                        }
+                    }
+                    this.grid = newGrid;
+                    this.sound.playPowerup();
+                    this.renderBoard(true);
+                    this.showToast('Board strategically organized!');
+                });
+            }
+
+            executeSecondChance() {
+                this.hideModals();
+                let removed = 0;
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (this.grid[r][c] && this.grid[r][c].value <= 4) {
+                            this.grid[r][c] = null;
+                            removed++;
+                        }
+                    }
+                }
+                // Fallback if no 2s or 4s exist: clear lowest 3 tiles
+                if (removed === 0) {
+                    const all = this.grid.flat().filter(Boolean).sort((a, b) => a.value - b.value);
+                    all.slice(0, 3).forEach(t => { this.grid[t.r][t.c] = null; });
+                }
+                this.sound.playPowerup();
+                this.renderBoard(false);
+                this.showToast('Second Chance activated! Low tiles cleared.');
+            }
+
+            /**
+             * ================================================================
+             * 5. SMOOTH DOM TILE RENDERER
+             * ================================================================
+             */
+            renderBoard(animate) {
+                const layerWidth = this.tileLayer.clientWidth;
+                const gap = 10;
+                const cellSize = (layerWidth - gap * 3) / 4;
+
+                this.tileLayer.innerHTML = '';
+
+                const createTileElement = (tile, extraClass = '') => {
+                    const el = document.createElement('div');
+                    const colorClass = tile.value <= 2048 ? `tile-${tile.value}` : 'tile-super';
+                    el.className = `tile ${extraClass}`;
+                    el.style.width = `${cellSize}px`;
+                    el.style.height = `${cellSize}px`;
+
+                    const x = tile.c * (cellSize + gap);
+                    const y = tile.r * (cellSize + gap);
+                    el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+
+                    // Responsive font sizing for large numbers
+                    const digits = String(tile.value).length;
+                    let fontSize = cellSize * 0.44;
+                    if (digits === 3) fontSize = cellSize * 0.36;
+                    if (digits === 4) fontSize = cellSize * 0.30;
+                    if (digits >= 5) fontSize = cellSize * 0.24;
+
+                    const inner = document.createElement('div');
+                    inner.className = `tile-inner ${colorClass}`;
+                    inner.style.fontSize = `${fontSize}px`;
+                    inner.textContent = tile.value;
+
+                    el.appendChild(inner);
+
+                    // Click handler for Smash Power-Up
+                    el.addEventListener('click', () => this.smashTileAt(tile.r, tile.c));
+
+                    return el;
+                };
+
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        const tile = this.grid[r][c];
+                        if (!tile) continue;
+
+                        if (tile.isMerged && animate) {
+                            const mergedEl = createTileElement(tile, 'tile-merged');
+                            this.tileLayer.appendChild(mergedEl);
+                        } else if (tile.isNew && animate) {
+                            const newEl = createTileElement(tile, 'tile-new');
+                            this.tileLayer.appendChild(newEl);
+                        } else {
+                            const stdEl = createTileElement(tile);
+                            this.tileLayer.appendChild(stdEl);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Initialize game once DOM and fonts are ready
+        window.addEventListener('DOMContentLoaded', () => {
+            window.game = new Aether2048();
+        });
+    </script>
+</body>
+</html>
